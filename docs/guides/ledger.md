@@ -341,8 +341,9 @@ agentvault ledger serve --ic-host https://icp-api.io --identity gateway.pem \
 ```
 
 `--order-price-xdr` is the price in XDR, the unit cycles are priced in (one XDR is one trillion
-cycles). It must be at least what a canister costs the gateway (the cycles it is created with and the
-cycles ledger's fee), and at most 1,000. The buyer pays in ICP: the price at the rate the cycles minting
+cycles). It must be at least what a canister costs the gateway: the cycles it is created with, and the
+cycles ledger's fee of 100 million twice, once when the minted cycles are deposited and once when the
+canister is created (1.0002 at the default of 1 trillion). It can be at most 1,000. The buyer pays in ICP: the price at the rate the cycles minting
 canister states, rounded up, plus the ledger fee for the transfer that mints. With the rate seen when this
 was written (1 ICP = 1.4723 XDR), 2 XDR is about 1.3585 ICP. Because the price is set in XDR, what the
 gateway earns does not move with ICP's price in dollars. Orders need the Internet Computer: the ICP ledger
@@ -404,8 +405,33 @@ What was checked, and what was not:
   stayed `awaiting_payment` and called nothing that spends.
 - The calls that spend, the transfer to the minting canister and the request to mint, are built to the
   published interfaces and tested against replies encoded as the canisters send them (including the
-  `TxDuplicate` reply, whose payload is read). **They have not been run with real ICP.** Before relying on
-  this, make one small purchase with your own build and keep the order's `GET` answers, the ledger block,
+  `TxDuplicate` reply, whose payload is read).
+- **One real purchase, at what was then the lowest price (1.0001 XDR), was made end to end.** Paid from
+  an ordinary wallet with 0.7 ICP, a little over the 0.6981 ICP the price came to at that day's rate
+  (1.4328 XDR).
+  - *Converting:* the gateway sent 69,990,000 e8s on (the payment less the 10,000 e8s ledger fee) and the
+    minting canister answered with 1,002,816,720,000 cycles, which is exactly that amount times the
+    rate's 14,328 permyriad. The order's account was empty afterwards.
+  - *Cycles:* the gateway's cycles ledger balance rose by the minted amount and fell by 1,000,200,000,000
+    for the canister: the 1 trillion it was created with and 0.2 billion in fees. The cycles ledger's fee
+    is taken twice, once when minted cycles are deposited (seen on its own in an earlier conversion) and
+    once when a canister is created. That first lowest price covered only one of them, so a sale at it
+    would have cost the gateway 0.1 billion cycles; the lowest price now covers both. This purchase
+    was above it, and the overpayment and rounding were what stayed, 2.6 billion cycles.
+  - *Handing over:* from the first look at the paid order to `ready` took about 30 seconds. The subnet's
+    certified answer was that the owner is the only controller, and the code hash is the one the gateway
+    was given. The canister's owner is the buyer, it is not frozen, and it has one writer.
+- **A quote is only refreshed when the order is asked for again.** That order was left unpaid for five
+  days. `GET` kept returning the first quote, which had run out, while a payment seen after its grace
+  would have been judged at the rate of that moment, and the rate moved 3% over those days (1.4769,
+  then 1.4634, then 1.4328 XDR to the ICP). A host that shows `GET`'s amount to someone about to pay
+  should ask for the order again first (`POST` with the same key), which is cheap and changes nothing but
+  the quote. What was owed then held for the 30 minutes and five more.
+- **Not seen yet:** the minting canister's answer when it is asked again to mint a block it has already
+  minted (what a restart between the request and the gateway noting the answer does), the ledger
+  recognizing a repeated transfer, a mint refunded because the rate moved, and a restart in the middle of
+  an order on the real network. These are covered only by the tests. Before relying on the gateway for
+  more than a few orders, make a small purchase with your own build and keep the order's `GET` answers
   and the gateway's cycles ledger balance before and after.
 
 ## Check it

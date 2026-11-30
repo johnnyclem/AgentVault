@@ -29,6 +29,14 @@ import { ProvisionError, type CanisterProvisioner } from './provision.js';
 export const ICP_FEE_E8S = 10_000n;
 /** One trillion cycles is one XDR; the cycles minting canister mints `e8s * xdr_permyriad_per_icp` cycles. */
 export const CYCLES_PER_XDR = 1_000_000_000_000n;
+/** What the cycles ledger takes, in cycles, each time it moves cycles for the gateway. */
+export const CYCLES_LEDGER_FEE = 100_000_000n;
+/**
+ * The least an order may cost, in cycles: what the canister is created with, plus the ledger's fee twice.
+ * It is taken once when the minted cycles are deposited and once when the canister is created, so a
+ * price below this loses cycles on every sale. Both were seen on the Internet Computer.
+ */
+export const lowestPrice = (provisionCycles: bigint): bigint => provisionCycles + 2n * CYCLES_LEDGER_FEE;
 /** The dearest an order may be, in XDR: a typo must not turn into a price. */
 export const MAX_PRICE_XDR = 1_000;
 /** How long an order is looked at for a payment. */

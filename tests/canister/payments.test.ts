@@ -20,6 +20,7 @@ import {
   PaymentRefused,
   QUOTE_GRACE_MS,
   icpForCycles,
+  lowestPrice,
   orderSubaccount,
   orderView,
   parsePriceXdr,
@@ -179,6 +180,14 @@ describe('prices', () => {
     for (const bad of ['', 'two', '-1', '1e3', '1.1234567', '1001', '0.5', '.5', '1.']) {
       expect(() => parsePriceXdr(bad, 1_000_000_000_000n), bad).toThrow(/--order-price-xdr/);
     }
+  });
+
+  it('will not sell below what a canister costs, counting the ledger fee both times it is taken', () => {
+    // 1 trillion for the canister, 0.1 billion when the minted cycles are deposited, 0.1 billion to create it.
+    const floor = lowestPrice(1_000_000_000_000n);
+    expect(floor).toBe(1_000_200_000_000n);
+    expect(parsePriceXdr('1.0002', floor)).toBe(floor);
+    expect(() => parsePriceXdr('1.0001', floor)).toThrow(/at least what a canister costs/);
   });
 
   it('asks for the ICP that mints the price, rounded up, with the fee of the transfer that mints it', () => {
