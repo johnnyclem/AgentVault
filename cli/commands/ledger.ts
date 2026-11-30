@@ -33,7 +33,7 @@ import {
   type SigningIdentity,
 } from '../../src/canister/identity.js';
 import { createMemoryRepoAgent, isLocalReplicaHost, validateCanisterId } from '../../src/canister/memory-repo-actor.js';
-import { DEFAULT_QUOTE_MINUTES, OrderService, OrderStore, orderView, parsePriceXdr } from '../../src/canister/payments.js';
+import { DEFAULT_QUOTE_MINUTES, OrderService, OrderStore, lowestPrice, orderView, parsePriceXdr } from '../../src/canister/payments.js';
 import { icPaymentPorts } from '../../src/canister/payments-ic.js';
 import { CanisterProvisioner, ProvisionStore, parseProvisionCycles } from '../../src/canister/provision.js';
 import { CYCLES_LEDGER_ID, icProvisioningPorts } from '../../src/canister/provision-ic.js';
@@ -162,8 +162,6 @@ interface OrderFlags {
   orderQuoteMinutes: string;
 }
 
-/** What the cycles ledger takes from the gateway on top of a canister's cycles, in cycles. */
-const CYCLES_LEDGER_FEE = 100_000_000n;
 /** How often unpaid and paid orders are looked at. */
 const ORDER_POLL_MS = 30_000;
 
@@ -235,7 +233,7 @@ async function ordersFor(
   let priceCycles: bigint;
   try {
     // A price below what a canister costs would lose money on every sale.
-    priceCycles = parsePriceXdr(flags.orderPriceXdr, provisioned.cycles + CYCLES_LEDGER_FEE);
+    priceCycles = parsePriceXdr(flags.orderPriceXdr, lowestPrice(provisioned.cycles));
   } catch (error) {
     die(error instanceof Error ? error.message : String(error));
   }
