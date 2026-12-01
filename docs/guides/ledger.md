@@ -434,10 +434,17 @@ What was checked, and what was not:
   a restart between the mint and the gateway writing the answer down is safe: the order asks again, gets
   the same answer and goes on to create the canister. How long the minting canister keeps that answer
   was not tried.
-- **Not seen yet:** the ledger recognizing a repeated transfer, a mint refunded because the rate moved,
-  and a restart in the middle of an order on the real network. These are covered only by the tests.
-  Before relying on the gateway for more than a few orders, make a small purchase with your own build and
-  keep the order's `GET` answers and the gateway's cycles ledger balance before and after.
+- **The same transfer resent after the ledger's day was refused with `TxTooOld`, and nothing moved.**
+  About 36 hours after the purchase, the identical transfer (same account, amount, memo and creation
+  time) was sent again from the order's account, by then empty. The ledger answered `TxTooOld` with a
+  window of exactly 24 hours, so it checks a transfer's age before its balance, and the gateway turned
+  the answer into its refusal rather than sending again.
+- **Not seen yet:** the ledger recognizing a repeated transfer inside its day, which it answers with the
+  earlier transfer's block (`TxDuplicate`), a mint refunded because the rate moved, and a restart in the
+  middle of an order on the real network. These are covered only by the tests. The first can only be
+  seen by resending a transfer within a day of a real purchase. Before relying on the gateway for more
+  than a few orders, make a small purchase with your own build and keep the order's `GET` answers and
+  the gateway's cycles ledger balance before and after.
 
 ## Check it
 
