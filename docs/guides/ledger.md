@@ -414,8 +414,9 @@ What was checked, and what was not:
     rate's 14,328 permyriad. The order's account was empty afterwards.
   - *Cycles:* the gateway's cycles ledger balance rose by the minted amount and fell by 1,000,200,000,000
     for the canister: the 1 trillion it was created with and 0.2 billion in fees. The cycles ledger's fee
-    is taken twice, once when minted cycles are deposited (seen on its own in an earlier conversion) and
-    once when a canister is created. That first lowest price covered only one of them, so a sale at it
+    is taken twice, once when minted cycles are deposited (the minting canister's own reply shows it: the
+    balance it reported after the mint was 0.1 billion below the balance before plus the minted cycles)
+    and once when a canister is created. That first lowest price covered only one of them, so a sale at it
     would have cost the gateway 0.1 billion cycles; the lowest price now covers both. This purchase
     was above it, and the overpayment and rounding were what stayed, 2.6 billion cycles.
   - *Handing over:* from the first look at the paid order to `ready` took about 30 seconds. The subnet's
@@ -427,12 +428,23 @@ What was checked, and what was not:
   then 1.4634, then 1.4328 XDR to the ICP). A host that shows `GET`'s amount to someone about to pay
   should ask for the order again first (`POST` with the same key), which is cheap and changes nothing but
   the quote. What was owed then held for the 30 minutes and five more.
-- **Not seen yet:** the minting canister's answer when it is asked again to mint a block it has already
-  minted (what a restart between the request and the gateway noting the answer does), the ledger
-  recognizing a repeated transfer, a mint refunded because the rate moved, and a restart in the middle of
-  an order on the real network. These are covered only by the tests. Before relying on the gateway for
-  more than a few orders, make a small purchase with your own build and keep the order's `GET` answers
-  and the gateway's cycles ledger balance before and after.
+- **Asked again to mint a block it had already minted, the minting canister answered with the same
+  `Ok`:** the same minted cycles, and the ledger balance it had reported at the time, about ten hours
+  after the mint. Nothing was minted a second time (the gateway's cycles ledger balance did not move). So
+  a restart between the mint and the gateway writing the answer down is safe: the order asks again, gets
+  the same answer and goes on to create the canister. How long the minting canister keeps that answer
+  was not tried.
+- **The same transfer resent after the ledger's day was refused with `TxTooOld`, and nothing moved.**
+  About 36 hours after the purchase, the identical transfer (same account, amount, memo and creation
+  time) was sent again from the order's account, by then empty. The ledger answered `TxTooOld` with a
+  window of exactly 24 hours, so it checks a transfer's age before its balance, and the gateway turned
+  the answer into its refusal rather than sending again.
+- **Not seen yet:** the ledger recognizing a repeated transfer inside its day, which it answers with the
+  earlier transfer's block (`TxDuplicate`), a mint refunded because the rate moved, and a restart in the
+  middle of an order on the real network. These are covered only by the tests. The first can only be
+  seen by resending a transfer within a day of a real purchase. Before relying on the gateway for more
+  than a few orders, make a small purchase with your own build and keep the order's `GET` answers and
+  the gateway's cycles ledger balance before and after.
 
 ## Check it
 
