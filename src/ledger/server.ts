@@ -60,10 +60,10 @@ export interface ProvisioningOptions {
 /** What the gateway needs to sell canisters for ICP. */
 export interface OrdersOptions {
   /**
-   * Opens an order for `owner`, or returns the one already open for `key`.
-   * Throws a ProvisionError for a request that cannot be served.
+   * Opens an order for `owner`, or returns the one already open for `key`; with `reopen`, one that
+   * expired unpaid is opened again. Throws a ProvisionError for a request that cannot be served.
    */
-  create(key: string, owner: string): Promise<ReturnType<typeof orderView>>;
+  create(key: string, owner: string, options?: { reopen?: boolean }): Promise<ReturnType<typeof orderView>>;
   get(key: string): ReturnType<typeof orderView> | null;
 }
 
@@ -294,8 +294,10 @@ async function handleOrders(
   if (typeof fields['key'] !== 'string' || typeof fields['owner'] !== 'string') {
     return send(response, 400, { error: 'invalid', message: 'key and owner must be strings' });
   }
+  const reopen = fields['reopen'];
+  if (reopen !== undefined && typeof reopen !== 'boolean') return send(response, 400, { error: 'invalid', message: 'reopen must be true or false' });
   try {
-    return send(response, 200, await orders.create(fields['key'], fields['owner']));
+    return send(response, 200, await orders.create(fields['key'], fields['owner'], { reopen: reopen === true }));
   } catch (error) {
     if (error instanceof ProvisionError) return send(response, PROVISION_STATUS[error.code], { error: error.code, message: error.message });
     throw error;

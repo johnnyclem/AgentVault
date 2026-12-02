@@ -254,15 +254,16 @@ export class OrderService {
 
   /**
    * Opens an order for `owner`, or returns the one already open for `key`, with a fresh quote if it
-   * is still unpaid and its quote has run out. Throws a ProvisionError for a request that cannot be served.
+   * is still unpaid and its quote has run out. An order that expired stays expired unless `reopen` is
+   * set. Throws a ProvisionError for a request that cannot be served.
    */
-  async create(key: string, owner: string): Promise<OrderRecord> {
+  async create(key: string, owner: string, options: { reopen?: boolean } = {}): Promise<OrderRecord> {
     const { store, provisioner } = this.options;
     provisioner.validate(key, owner);
     const existing = store.get(key);
     if (existing) {
       if (existing.owner !== owner) throw new ProvisionError('key_conflict', 'That key was already used for another owner');
-      if (existing.state === 'expired') return this.reopen(existing);
+      if (existing.state === 'expired') return options.reopen ? this.reopen(existing) : existing;
       if (existing.state === 'awaiting_payment' && Date.parse(existing.quote.expiresAt) <= this.now()) {
         const quote = await this.quote();
         // The order may have been paid and moved on while the rate was being fetched.
@@ -308,11 +309,11 @@ export class OrderService {
   }
 
   /**
-   * An order nobody paid in a week is looked at no more, and gives up its place. Asked for again it
-   * is opened for another week, if the gateway may still sell a canister. Nothing is ever sent from
-   * an expired order's account, so whatever it holds, a payment that came late included, is then
-   * taken as for any other order. A host that asks on a timer would keep an order open for ever, so
-   * it should ask only when someone asks it to.
+   * An order nobody paid in a week is looked at no more, and gives up its place. Asked to reopen it,
+   * it is opened for another week, if the gateway may still sell a canister. Nothing is ever sent
+   * from an expired order's account, so whatever it holds, a payment that came late included, is then
+   * taken as for any other order. Only a request that says so reopens one: a host that asks about its
+   * orders on a timer would otherwise keep every abandoned order open for ever.
    */
   private async reopen(expired: OrderRecord): Promise<OrderRecord> {
     const quote = await this.quote();
