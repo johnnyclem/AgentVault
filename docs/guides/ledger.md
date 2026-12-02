@@ -374,7 +374,7 @@ key, and only the gateway can move what is sent there. `GET /v1/orders/<key>` sa
 | `provisioning` | the canister is being created, installed and handed over |
 | `ready` | `canisterId` is the owner's |
 | `failed` | something no retry will change went wrong after payment; `error` says what, and the operator has to look |
-| `expired` | nothing was paid within a week |
+| `expired` | nothing was paid within a week; asking for the order again (`POST` with the same key) opens it again, to the same account, with a new quote and another week |
 
 How it behaves:
 
@@ -393,8 +393,14 @@ How it behaves:
 - **The ledger only recognizes a repeated transfer for a day.** If an order cannot be converted for longer
   than that, it fails with `TxTooOld` rather than risk sending twice; check the order's account and the
   minting canister's account before trying again.
-- **ICP that arrives after an order has expired, or after its conversion started, is not converted.** It
-  stays in the order's account. Sending it back is by hand, from that subaccount of the gateway's account.
+- **An expired order is opened again when it is asked for again**, for the owner it was made for and if
+  the gateway may still sell a canister. Nothing is ever sent from an expired order's account, so ICP
+  that arrived after it expired is converted as soon as it is open again. A host that asks on a timer
+  would keep every order open for ever, so it should ask only when someone asks it to.
+- **ICP that arrives after an order's conversion has started is not converted.** It stays in the
+  order's account. Sending it back is by hand, from that subaccount of the gateway's account.
+- **Two requests made at once cannot both take the last canister.** The room is checked as the order
+  is written down, not before the rate is fetched.
 
 What was checked, and what was not:
 
