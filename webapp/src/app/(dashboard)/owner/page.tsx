@@ -11,7 +11,7 @@ import { getICPNetworkConfig } from '@/lib/icp-connection'
 import { cn, formatBytes, truncatePrincipal } from '@/lib/utils'
 import { OwnerActionError, ownerActionStates, runOwnerAction, type OwnerAction } from '@/lib/owner/actions'
 import { OwnerKeyError, parseOwnerKey } from '@/lib/owner/key'
-import { formatBurn, formatRunway, formatTrillions, readRunState, runwayDays, type RunState } from '@/lib/owner/status'
+import { formatBurn, formatRunway, formatTrillions, readRunState, runwayDays, runwayLow, topUpCommand, type RunState } from '@/lib/owner/status'
 
 /*
  * Manage a memory canister with its owner's key. The key is read in this tab, held in memory, and
@@ -254,6 +254,7 @@ export default function OwnerPage() {
   const states = overview ? ownerActionStates(overview, signer?.principal ?? null) : null
   const state = overview ? stateOf(overview) : null
   const isOwner = overview && signer ? signer.principal === overview.owner : false
+  const days = run && !('error' in run) ? runwayDays(run.cycles, run.burnPerDay) : null
 
   return (
     <div className="page">
@@ -332,12 +333,22 @@ export default function OwnerPage() {
 
           {signer && run && 'error' in run ? <p className="text-sm text-muted-foreground">{run.error}</p> : null}
           {signer && run && !('error' in run) ? (
-            <dl className="grid gap-4 border-t pt-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Fact label="Cycles">{formatTrillions(run.cycles)}</Fact>
-              <Fact label="Lasts">{formatRunway(runwayDays(run.cycles, run.burnPerDay))}</Fact>
-              <Fact label="Burn">{formatBurn(run.burnPerDay)}</Fact>
-              <Fact label="Memory used">{formatBytes(run.memoryBytes)}</Fact>
-            </dl>
+            <>
+              <dl className="grid gap-4 border-t pt-4 sm:grid-cols-2 lg:grid-cols-4">
+                <Fact label="Cycles">{formatTrillions(run.cycles)}</Fact>
+                <Fact label="Lasts">
+                  <span className={cn(runwayLow(days) && 'text-warning')}>{formatRunway(days)}</span>
+                </Fact>
+                <Fact label="Burn">{formatBurn(run.burnPerDay)}</Fact>
+                <Fact label="Memory used">{formatBytes(run.memoryBytes)}</Fact>
+              </dl>
+              {canisterId && runwayLow(days) ? (
+                <div role="status" className="space-y-2 text-sm">
+                  <p className="text-warning">Running low. To add about a year, run:</p>
+                  <code className="block overflow-x-auto rounded bg-muted p-2 text-xs">{topUpCommand(canisterId, run.burnPerDay)}</code>
+                </div>
+              ) : null}
+            </>
           ) : null}
         </section>
       ) : null}

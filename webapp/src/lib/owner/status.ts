@@ -84,6 +84,26 @@ export function runwayDays(cycles: bigint, burnPerDay: bigint): number | null {
   return burnPerDay > 0n ? Number(cycles / burnPerDay) : null
 }
 
+/** Below this many days the balance is low enough to act on. */
+export const LOW_RUNWAY_DAYS = 90
+
+/** Whether the balance lasts under about three months. Nothing burning is never low. */
+export function runwayLow(days: number | null): boolean {
+  return days !== null && days < LOW_RUNWAY_DAYS
+}
+
+/** The cycles that keep the canister going for another year at its current burn, rounded up to a tenth of a trillion, as dfx writes them: "0.5T". */
+export function topUpAmount(burnPerDay: bigint): string {
+  const tenths = (burnPerDay * 365n + 99_999_999_999n) / 100_000_000_000n
+  const whole = tenths < 1n ? 1n : tenths
+  return `${whole / 10n}.${whole % 10n}T`
+}
+
+/** The command that sends the owner's cycles to the canister. Their balance comes from `dfx cycles convert`. */
+export function topUpCommand(canisterId: string, burnPerDay: bigint): string {
+  return `dfx cycles top-up ${canisterId} ${topUpAmount(burnPerDay)} --network ic`
+}
+
 export function formatRunway(days: number | null): string {
   if (days === null) return 'No burn reported'
   if (days < 1) return 'Under a day'
