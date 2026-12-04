@@ -446,12 +446,28 @@ What was checked, and what was not:
   time) was sent again from the order's account, by then empty. The ledger answered `TxTooOld` with a
   window of exactly 24 hours, so it checks a transfer's age before its balance, and the gateway turned
   the answer into its refusal rather than sending again.
-- **Not seen yet:** the ledger recognizing a repeated transfer inside its day, which it answers with the
-  earlier transfer's block (`TxDuplicate`), a mint refunded because the rate moved, and a restart in the
-  middle of an order on the real network. These are covered only by the tests. The first can only be
-  seen by resending a transfer within a day of a real purchase. Before relying on the gateway for more
-  than a few orders, make a small purchase with your own build and keep the order's `GET` answers and
-  the gateway's cycles ledger balance before and after.
+- **The same transfer resent inside the ledger's day was recognized, and nothing was paid twice.** This
+  was seen on the ICP ledger build installed on mainnet (the file's sha256 is the module hash the live
+  canister certifies), run on a local replica and driven by this repository's own transfer code. The
+  first send was made. The identical resend (same account, amount, memo and creation time) was answered
+  `TxDuplicate` with the first send's block, which the gateway takes as its own, and the account was
+  charged once. That held with the account since emptied, as it is after a conversion, because the
+  ledger looks for a duplicate before it looks at the balance. A resend with the creation time
+  recomputed, even by one nanosecond, was not recognized and paid a second time. That is why an order
+  writes its amount and creation time down before the first send, and only ever resends those.
+- **By the ledger's source, a repeat cannot be made twice.** It keeps a transfer for as long as it
+  accepts a repeat of one (`apply_transaction` and `purge_old_transactions`), so a repeat is either
+  recognized or refused as too old. That is a reading of the code, not something that was tried at the
+  edge of the window.
+- **Not seen yet:** a mint refunded because the rate moved, and a restart in the middle of an order on
+  the real network. These are covered only by the tests, and the repeated transfer was seen on a local
+  replica, not on mainnet's own network. Before relying on the gateway for more than a few orders,
+  make a small purchase with your own build and keep the order's `GET` answers and the gateway's cycles
+  ledger balance before and after.
+
+To see the repeated transfer yourself without spending anything, install on a local replica the ledger
+build that `mainnet-canister-revisions.json` in the IC repository pins for `ledger`, with an `Init`
+argument that funds an order account, and send the same transfer twice through `icPaymentPorts`.
 
 ## Check it
 
