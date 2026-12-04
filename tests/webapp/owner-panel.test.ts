@@ -50,6 +50,9 @@ type StatusModule = {
   }) => RunState;
   formatTrillions: (cycles: bigint) => string;
   runwayDays: (cycles: bigint, burnPerDay: bigint) => number | null;
+  runwayLow: (days: number | null) => boolean;
+  topUpAmount: (burnPerDay: bigint) => string;
+  topUpCommand: (canisterId: string, burnPerDay: bigint) => string;
   formatRunway: (days: number | null) => string;
   formatBurn: (burnPerDay: bigint) => string;
 };
@@ -241,6 +244,31 @@ describe('what the management canister says about cycles', () => {
     expect(status.formatRunway(null)).toBe('No burn reported');
     expect(status.formatBurn(1_008_790_149n)).toBe('1,008 M a day');
     expect(status.formatBurn(999_999n)).toBe('0 M a day');
+  });
+});
+
+describe('a balance that runs low', () => {
+  it('is low under about three months, and never when nothing is burning', () => {
+    expect(status.runwayLow(89)).toBe(true);
+    expect(status.runwayLow(0)).toBe(true);
+    expect(status.runwayLow(90)).toBe(false);
+    expect(status.runwayLow(493)).toBe(false);
+    expect(status.runwayLow(null)).toBe(false);
+  });
+
+  it('asks for a year of the current burn, rounded up to a tenth of a trillion', () => {
+    // 1,008,790,149 a day is 0.368 T a year, which rounds up to 0.4 T.
+    expect(status.topUpAmount(1_008_790_149n)).toBe('0.4T');
+    // A year that is exactly a multiple of a tenth stays as it is; one cycle a day more rounds up.
+    expect(status.topUpAmount(100_000_000_000n)).toBe('36.5T');
+    expect(status.topUpAmount(100_000_000_001n)).toBe('36.6T');
+    expect(status.topUpAmount(2_500_000_000n)).toBe('1.0T');
+    // Never less than a tenth of a trillion, however little burns.
+    expect(status.topUpAmount(1n)).toBe('0.1T');
+  });
+
+  it('writes the command the owner runs, with the canister filled in', () => {
+    expect(status.topUpCommand('aaaaa-aa', 1_008_790_149n)).toBe('dfx cycles top-up aaaaa-aa 0.4T --network ic');
   });
 });
 

@@ -254,7 +254,7 @@ async function ordersFor(
   return {
     service,
     options: {
-      create: async (key, owner) => orderView(await service.create(key, owner), anchoring.writer),
+      create: async (key, owner, asked) => orderView(await service.create(key, owner, asked), anchoring.writer),
       get: (key) => {
         const record = service.get(key);
         return record ? orderView(record, anchoring.writer) : null;

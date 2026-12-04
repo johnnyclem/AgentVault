@@ -27,6 +27,28 @@ With the owner's key (or any controller's), the management canister also reports
 
 - **cycles**, how long they **last** at the idle burn the canister reports, that burn, and the memory used
 
+## When the balance runs low
+
+Nothing tops a canister up after it is created, and the canister does not report its own balance: only
+its controllers can read it, which is why the panel shows it only with a key. When what is left would
+last under 90 days, the **Lasts** figure turns amber and the panel shows the command to run, with the
+canister filled in and an amount that covers about another year at the current burn:
+
+```bash
+dfx cycles convert --amount 0.5 --network ic          # ICP into cycles in your own cycles ledger account
+dfx cycles top-up <canister> 0.1T --network ic        # the command the panel shows
+```
+
+The first line is only needed when your cycles ledger account holds too little (`dfx cycles balance
+--network ic` says). The panel checks the balance when it is opened, so a canister that nobody opens
+the panel for is not watched. The amount is a year of the idle burn alone: a canister that fills up
+burns more.
+
+Checked: the panel's low state, in a browser at desktop and phone width, against a local replica with
+the threshold raised for the check (a replica's prices cannot leave a canister that low), and both
+commands' arguments against `dfx` 0.29, which accepts `0.1T` and refuses a nonsense amount. They were
+not run on mainnet.
+
 ## What it changes
 
 Only the owner can, and only while the canister allows it:
@@ -67,6 +89,8 @@ writer identity is for.
 - **A frozen or killed canister refuses to change its writers**, even for its owner: the canister
   runs those calls through the same write guard. If a writer's key is compromised, remove the writer
   first, then freeze. The panel disables the writer controls while frozen and says why.
+- **The low-balance warning needs the owner's key and an open panel.** Nothing watches a canister when
+  nobody is looking, and the gateway cannot see the balance of a canister it handed over.
 - **"Lasts" is an estimate at the idle burn the canister reports.** On the first mainnet canister
   the balance fell about 13% faster than that over 34 minutes, so treat it as a ceiling.
 - Checked, in a browser: the whole flow against a local replica, and on the first mainnet

@@ -254,14 +254,16 @@ export class OrderService {
 
   /**
    * Opens an order for `owner`, or returns the one already open for `key`, with a fresh quote if it
-   * is still unpaid and its quote has run out. Throws a ProvisionError for a request that cannot be served.
+   * is still unpaid and its quote has run out. An order that expired stays expired unless `reopen` is
+   * set. Throws a ProvisionError for a request that cannot be served.
    */
-  async create(key: string, owner: string): Promise<OrderRecord> {
+  async create(key: string, owner: string, options: { reopen?: boolean } = {}): Promise<OrderRecord> {
     const { store, provisioner } = this.options;
     provisioner.validate(key, owner);
     const existing = store.get(key);
     if (existing) {
       if (existing.owner !== owner) throw new ProvisionError('key_conflict', 'That key was already used for another owner');
+      if (existing.state === 'expired') return options.reopen ? this.reopen(existing) : existing;
       if (existing.state === 'awaiting_payment' && Date.parse(existing.quote.expiresAt) <= this.now()) {
         const quote = await this.quote();
         // The order may have been paid and moved on while the rate was being fetched.
@@ -271,18 +273,17 @@ export class OrderService {
       return existing;
     }
     if (provisioner.get(key)) throw new ProvisionError('key_conflict', 'That key was already used to create a canister');
-    // A canister bought now must still be allowed to be made when it is paid for.
-    const reserved = store.list().filter((order) => order.state === 'awaiting_payment' || order.state === 'converting').length;
-    if (provisioner.remaining() - reserved <= 0) {
-      throw new ProvisionError('limit_reached', 'This gateway has sold as many canisters as it is set to');
-    }
+    // The rate is fetched first, so that the check for room and the order it allows are written with
+    // nothing awaited between them: two requests made at once cannot both take the last place.
+    const quote = await this.quote();
+    this.assertRoom();
     const at = this.iso();
     const created: OrderRecord = {
       key,
       owner,
       state: 'awaiting_payment',
       subaccount: toHex(orderSubaccount(key)),
-      quote: await this.quote(),
+      quote,
       paidE8s: '0',
       transferTime: null,
       convertedE8s: null,
@@ -296,6 +297,31 @@ export class OrderService {
     };
     store.put(created);
     return created;
+  }
+
+  /** A canister bought now must still be allowed to be made when it is paid for. */
+  private assertRoom(): void {
+    const { store, provisioner } = this.options;
+    const reserved = store.list().filter((order) => order.state === 'awaiting_payment' || order.state === 'converting').length;
+    if (provisioner.remaining() - reserved <= 0) {
+      throw new ProvisionError('limit_reached', 'This gateway has sold as many canisters as it is set to');
+    }
+  }
+
+  /**
+   * An order nobody paid in a week is looked at no more, and gives up its place. Asked to reopen it,
+   * it is opened for another week, if the gateway may still sell a canister. Nothing is ever sent
+   * from an expired order's account, so whatever it holds, a payment that came late included, is then
+   * taken as for any other order. Only a request that says so reopens one: a host that asks about its
+   * orders on a timer would otherwise keep every abandoned order open for ever.
+   */
+  private async reopen(expired: OrderRecord): Promise<OrderRecord> {
+    const quote = await this.quote();
+    const current = this.options.store.get(expired.key) ?? expired;
+    if (current.state !== 'expired') return current;
+    this.assertRoom();
+    this.options.log?.(`Order ${current.key} opened again after it expired`);
+    return this.update(current, { state: 'awaiting_payment', quote, createdAt: this.iso(), error: null, retryAt: null });
   }
 
   /** Looks at every open order once. Overlapping calls share one pass. */

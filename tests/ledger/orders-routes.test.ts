@@ -19,6 +19,7 @@ let dir: string;
 let server: http.Server | undefined;
 let base: string;
 let seen: Array<{ key: string; owner: string }>;
+let reopened: boolean[];
 let errors: unknown[];
 
 const view = (changes: Partial<View> = {}): View => ({
@@ -42,8 +43,9 @@ async function start(orders: OrdersOptions | undefined, anchoring?: AnchoringOpt
 }
 
 const orders = (create: (key: string, owner: string) => View | Promise<View>, get: OrdersOptions['get'] = () => null): OrdersOptions => ({
-  create: async (key, owner) => {
+  create: async (key, owner, options) => {
     seen.push({ key, owner });
+    reopened.push(options?.reopen === true);
     return create(key, owner);
   },
   get,
@@ -61,6 +63,7 @@ async function call(method: string, route: string, body?: unknown, token: string
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-orders-routes-'));
   seen = [];
+  reopened = [];
   errors = [];
 });
 afterEach(async () => {
@@ -78,6 +81,13 @@ describe('buying a canister', () => {
     expect(answer.status).toBe(200);
     expect(answer.body).toEqual(view());
     expect(seen).toEqual([{ key: 'order-1', owner: OWNER }]);
+  });
+
+  it('reopens an order that expired only when the request says so', async () => {
+    await start(orders(() => view()));
+    await call('POST', '/v1/orders', { key: 'order-1', owner: OWNER });
+    await call('POST', '/v1/orders', { key: 'order-1', owner: OWNER, reopen: true });
+    expect(reopened).toEqual([false, true]);
   });
 
   it('passes on what the order service said, so asking again changes nothing', async () => {
@@ -118,6 +128,7 @@ describe('buying a canister', () => {
     expect((await call('POST', '/v1/orders', { key: 'order-1' })).status).toBe(400);
     expect((await call('POST', '/v1/orders', { key: 1, owner: OWNER })).status).toBe(400);
     expect((await call('POST', '/v1/orders', [])).status).toBe(400);
+    expect((await call('POST', '/v1/orders', { key: 'order-1', owner: OWNER, reopen: 'yes' })).status).toBe(400);
     expect(seen).toEqual([]);
   });
 });

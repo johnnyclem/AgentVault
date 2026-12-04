@@ -255,6 +255,14 @@ describe('opening an order', () => {
     await expect(service.create('order-3', OWNER)).rejects.toMatchObject({ code: 'limit_reached' });
   });
 
+  it('sells no more than it may when two requests are made at once', async () => {
+    const { service, provisioner, store } = setup();
+    provisioner.limit = 1;
+    const results = await Promise.allSettled([service.create('order-1', OWNER), service.create('order-2', OWNER)]);
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(store.list()).toHaveLength(1);
+  });
+
   it('quotes again for an unpaid order whose quote ran out, and leaves a quote that holds', async () => {
     const { service, net } = setup();
     const first = await service.create('order-1', OWNER);
@@ -596,6 +604,92 @@ describe('an order nobody pays', () => {
     clock.t += ORDER_TTL_MS + 1;
     await service.tick();
     await expect(service.create('order-2', OWNER)).resolves.toMatchObject({ key: 'order-2' });
+  });
+});
+
+describe('an order that expired and is asked to open again', () => {
+  async function expired() {
+    const parts = setup();
+    const first = await parts.service.create('order-1', OWNER);
+    clock.t += ORDER_TTL_MS + 1;
+    await parts.service.tick();
+    expect(parts.store.get('order-1')?.state).toBe('expired');
+    return { ...parts, first };
+  }
+
+  it('stays expired when it is only asked about, as a pass nobody waits on does', async () => {
+    const { service, store } = await expired();
+    expect(await service.create('order-1', OWNER)).toMatchObject({ state: 'expired' });
+    expect(store.get('order-1')?.state).toBe('expired');
+  });
+
+  it('opens again, to the same account, with a new quote and another week', async () => {
+    const { service, net, store, log, first } = await expired();
+    net.rate = 16_000n;
+    const again = await service.create('order-1', OWNER, { reopen: true });
+    expect(again.state).toBe('awaiting_payment');
+    expect(again.subaccount).toBe(first.subaccount);
+    expect(again.quote.xdrPermyriadPerIcp).toBe('16000');
+    expect(Date.parse(again.quote.expiresAt)).toBe(clock.t + 30 * MINUTE);
+    expect(log.join('\n')).toMatch(/opened again/);
+
+    // It is looked at again, and runs out again after a week of its own.
+    clock.t += ORDER_TTL_MS - MINUTE;
+    await service.tick();
+    expect(store.get('order-1')?.state).toBe('awaiting_payment');
+    clock.t += 2 * MINUTE;
+    await service.tick();
+    expect(store.get('order-1')?.state).toBe('expired');
+  });
+
+  it('takes what it was sent while it was closed, a payment that came late included', async () => {
+    const { service, net, store, first } = await expired();
+    pay(net, first, QUOTE_E8S);
+    await service.tick();
+    expect(net.sends).toEqual([]);
+
+    await service.create('order-1', OWNER, { reopen: true });
+    await service.tick();
+    expect(net.sends).toHaveLength(1);
+    expect(store.get('order-1')?.state).toBe('provisioning');
+  });
+
+  it('stays closed when the gateway may sell no more canisters', async () => {
+    const { service, store, provisioner } = await expired();
+    provisioner.limit = 1;
+    await service.create('order-2', OWNER); // takes the place the first order gave up
+    await expect(service.create('order-1', OWNER, { reopen: true })).rejects.toMatchObject({ code: 'limit_reached' });
+    expect(store.get('order-1')?.state).toBe('expired');
+  });
+
+  it('stays closed for anyone but the owner it was made for', async () => {
+    const { service, store } = await expired();
+    await expect(service.create('order-1', OTHER, { reopen: true })).rejects.toMatchObject({ code: 'key_conflict' });
+    expect(store.get('order-1')?.state).toBe('expired');
+  });
+
+  it('does not undo what happened to it while a slow second request was fetching the rate', async () => {
+    const { service, net, store, build, first } = await expired();
+    let release: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => (release = resolve));
+    const slowService = build({ ports: { ...net.ports(), rate: async () => (await slow, { xdrPermyriadPerIcp: RATE }) } });
+    const second = slowService.create('order-1', OWNER, { reopen: true }); // waits on the rate
+
+    await service.create('order-1', OWNER, { reopen: true }); // opens it again
+    pay(net, first, QUOTE_E8S);
+    await service.tick(); // paid, converted and on to being made
+    expect(store.get('order-1')?.state).toBe('provisioning');
+
+    release();
+    expect((await second).state).toBe('provisioning');
+    expect(store.get('order-1')?.state).toBe('provisioning');
+  });
+
+  it('leaves an order that failed after payment as it is', async () => {
+    const { service, store } = setup();
+    const order = await service.create('order-1', OWNER);
+    store.put({ ...order, state: 'failed', error: 'The minting canister refused' });
+    expect(await service.create('order-1', OWNER, { reopen: true })).toMatchObject({ state: 'failed', error: 'The minting canister refused' });
   });
 });
 

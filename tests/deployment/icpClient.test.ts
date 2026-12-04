@@ -52,17 +52,20 @@ describe('icpClient', () => {
     });
 
     describe('checkConnection', () => {
+      // A port nothing listens on refuses at once, so this needs no DNS lookup. The agent retries a
+      // failed connection with a backoff (about three and a half seconds), which is more than the
+      // five-second default leaves room for on a slow runner.
       it('should handle connection errors gracefully', async () => {
         const client = createICPClient({
           network: 'ic',
-          host: 'http://invalid-host:9999',
+          host: 'http://127.0.0.1:1',
         });
 
         const result = await client.checkConnection();
 
         expect(result.connected).toBe(false);
         expect(result.error).toBeDefined();
-      });
+      }, 20_000);
     });
 
     describe('getCanisterStatus', () => {
